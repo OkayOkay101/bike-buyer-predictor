@@ -1,0 +1,19 @@
+# Bike Buyer Predictor
+
+> Streamlit web application for predicting customer bike purchases using a scikit-learn `KNeighborsClassifier` pipeline, with prediction logging and admin model tuning.
+
+## Documentation
+
+- [README (English)](README.md): Read first for setup, Python requirements, run commands, and project layout.
+- [README (Thai)](README_TH.md): Read for the Thai-language setup and usage guide matching `README.md`.
+- [Architecture & Model Guide](docs/architecture.md): Read when modifying the `ColumnTransformer` preprocessing, KNN hyperparameters, CSV schema, or Streamlit modes.
+
+## Source & Configuration
+
+- [Application Entry Point](app.py): Read to inspect or change the Streamlit UI, `get_model_and_data()`, `save_prediction_history()`, cross-validation, or `GridSearchCV` logic.
+- [Python Dependencies](requirements.txt): Read to check required package versions (`streamlit`, `pandas`, `scikit-learn`).
+
+## Optional
+
+- [Training Dataset](bike_buyers.csv): Customer dataset (1,002 records) used to train the KNN pipeline at startup.
+- [Prediction History](prediction_history.csv): Append-only CSV log written by User Mode predictions.

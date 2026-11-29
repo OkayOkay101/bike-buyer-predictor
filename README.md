@@ -39,18 +39,18 @@ Paths and model defaults are defined in [app.py](app.py):
 
 ## Tests & Evaluation
 
-No automated unit test suite is present. Model accuracy is evaluated interactively in **Admin Mode** using `StratifiedKFold` cross-validation and `GridSearchCV`.
+No automated unit test suite is present. Syntax (`python -m py_compile app.py`) and all three Streamlit UI modes (`http://localhost:8501`) were verified; model accuracy is evaluated in **Admin Mode** via `StratifiedKFold` (5-fold: `68.76% ± 2.23%`) and `GridSearchCV` (best `K=18`, `distance`, `68.97%`).
 
 ## Project Layout
 
 ```text
-03_โค้ด_BikeBuyer/
 ├── app.py                     # Main Streamlit app and KNN pipeline
 ├── bike_buyers.csv            # Customer dataset (1,002 records)
 ├── prediction_history.csv     # Saved prediction log
 ├── requirements.txt           # Python dependencies
 ├── README.md                  # English documentation
 ├── README_TH.md               # Thai documentation
+├── llms.txt                   # AI-friendly documentation index
 └── docs/
     └── architecture.md        # Pipeline, features, and mode details
 ```

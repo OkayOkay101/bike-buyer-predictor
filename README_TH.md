@@ -39,18 +39,18 @@ streamlit run app.py
 
 ## การทดสอบและประเมินผล (Tests & Evaluation)
 
-ยังไม่มีชุดทดสอบอัตโนมัติ (unit tests) ในโปรเจกต์ สามารถประเมินความแม่นยำของโมเดลได้ใน **โหมดแอดมิน** ผ่าน `StratifiedKFold` cross-validation และ `GridSearchCV`
+ยังไม่มีชุดทดสอบอัตโนมัติ (unit tests) ในโปรเจกต์ ผ่านการตรวจ syntax (`python -m py_compile app.py`) และทดสอบ UI ครบทั้ง 3 โหมดบน `http://localhost:8501` แล้ว ส่วนความแม่นยำวัดผลใน **โหมดแอดมิน** ผ่าน `StratifiedKFold` (5-fold: `68.76% ± 2.23%`) และ `GridSearchCV` (`K=18`, `distance`, `68.97%`)
 
 ## โครงสร้างโปรเจกต์ (Project Layout)
 
 ```text
-03_โค้ด_BikeBuyer/
 ├── app.py                     # ไฟล์หลักของแอป Streamlit และไปป์ไลน์ KNN
 ├── bike_buyers.csv            # ชุดข้อมูลลูกค้า (1,002 รายการ)
 ├── prediction_history.csv     # ไฟล์บันทึกประวัติการทำนาย
 ├── requirements.txt           # รายการแพ็กเกจ Python
 ├── README.md                  # เอกสารภาษาอังกฤษ
 ├── README_TH.md               # เอกสารภาษาไทย
+├── llms.txt                   # ดัชนีเอกสารสำหรับ AI
 └── docs/
     └── architecture.md        # รายละเอียดไปป์ไลน์ ฟีเจอร์ และโหมดการทำงาน
 ```
