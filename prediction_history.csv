@@ -1,0 +1,4 @@
+Marital Status,Gender,Income,Children,Education,Occupation,Home Owner,Cars,Commute Distance,Region,Age,Predicted_Result,Timestamp
+Single,Male,28928,0,Bachelors,Skilled Manual,Yes,1,0-1 Miles,Europe,30,Yes,2026-08-18 09:31:16
+Single,Male,500009,0,Bachelors,Skilled Manual,Yes,1,0-1 Miles,Europe,30,Yes,2026-08-18 09:35:30
+Single,Male,50000,4,High School,Skilled Manual,Yes,5,5-10 Miles,Europe,40,No,2026-08-18 09:36:06
