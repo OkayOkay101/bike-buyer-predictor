@@ -30,3 +30,17 @@ Input DataFrame (11 features)
    - **Cross-Validation**: Runs `StratifiedKFold(n_splits=cv_k, shuffle=True, random_state=42)` with `cv_k` from `2` to `10` (default `5`), reporting mean accuracy, standard deviation, and per-fold accuracy.
    - **Hyperparameter Tuning**: Runs `GridSearchCV` with `cv=5`, `scoring='accuracy'`, `n_jobs=-1` over `n_neighbors` in `range(1, 31)` and `weights` in `['uniform', 'distance']`.
    - **Add / Delete Records**: Appends a new customer row or removes an existing row by `ID`, writing directly back to `bike_buyers.csv`.
+
+## Verified UI Screenshots (`http://localhost:8501`)
+
+### User Mode (Prediction)
+![User Mode Prediction](images/mode-user-prediction.png)
+
+### History Mode
+![History Mode](images/mode-history.png)
+
+### Admin Mode (Stratified K-Fold Cross-Validation)
+![Admin Mode Cross-Validation](images/mode-admin-cv.png)
+
+### Admin Mode (GridSearchCV Tuning)
+![Admin Mode Hyperparameter Tuning](images/mode-admin-tuning.png)
