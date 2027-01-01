@@ -392,8 +392,10 @@ def test_api_error_status_next_id_timeline_and_upload_contract(isolated_client):
     client, data_copy, _ = isolated_client
 
     # Invalid numeric filter must return HTTP 422
-    bad = client.get("/api/dashboard?age_min=not_a_number")
-    assert bad.status_code == 422
+    assert client.get("/api/dashboard?age_min=not_a_number").status_code == 422
+    assert client.get("/api/dashboard?age_min=nan").status_code == 422
+    assert client.get("/api/dashboard?age_max=inf").status_code == 422
+    assert client.get("/api/dashboard?cars=%C2%B2").status_code == 200
 
     # next_id must exceed max existing ID
     df = pd.read_csv(data_copy)

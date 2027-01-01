@@ -1,4 +1,5 @@
 import io
+import math
 import os
 import threading
 from pathlib import Path
@@ -135,14 +136,17 @@ def _parse_float_param(raw: str | None) -> float | None:
     if raw is None or not raw.strip():
         return None
     try:
-        return float(raw)
+        val = float(raw)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid numeric filter: {raw}") from exc
+    if not math.isfinite(val):
+        raise HTTPException(status_code=422, detail=f"Invalid numeric filter: {raw}")
+    return val
 
 
 def _parse_dashboard_filter(params: Any) -> DatasetFilter:
     cars_raw = _parse_csv_list(params.get("cars"))
-    cars_list = [int(t) for t in cars_raw if t.isdigit()] if cars_raw else None
+    cars_list = [int(t) for t in cars_raw if t.isascii() and t.isdigit()] if cars_raw else None
     age_min = _parse_float_param(params.get("age_min"))
     age_max = _parse_float_param(params.get("age_max"))
     age_range = (
