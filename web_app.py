@@ -2,17 +2,18 @@ import io
 import os
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 import pandas as pd
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from core.analytics import (
+    DatasetFilter,
     compute_age_group_buy_rate,
     compute_buy_rate_by,
     compute_buy_rate_heatmap,
@@ -28,7 +29,6 @@ from core.data_service import (
     COMMUTE_ORDER,
     DATASET_COLUMNS,
     DEMO_PRESETS,
-    FEATURE_COLUMNS,
     add_customer_row,
     append_history,
     clear_history,
@@ -52,7 +52,7 @@ from core.model_service import (
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 
-app = FastAPI(title="Bike Buyer Predictor — Swiss Editorial Edition", version="3.0.0")
+app = FastAPI(title="Bike Buyer Predictor — Swiss Editorial Edition", version="3.1.0")
 
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
@@ -108,11 +108,11 @@ def _clean_records(df: pd.DataFrame) -> list[dict[str, Any]]:
     clean = df.astype(object).where(pd.notna(df), None)
     records = []
     for row in clean.to_dict(orient="records"):
-        fixed = {}
+        fixed: dict[str, Any] = {}
         for k, v in row.items():
             if v is None:
                 fixed[k] = None
-            elif isinstance(v, (np.integer,)):
+            elif isinstance(v, np.integer):
                 fixed[k] = int(v)
             elif isinstance(v, (np.floating, float)):
                 fixed[k] = None if (np.isnan(v) or np.isinf(v)) else float(v)
@@ -122,6 +122,68 @@ def _clean_records(df: pd.DataFrame) -> list[dict[str, Any]]:
                 fixed[k] = v
         records.append(fixed)
     return records
+
+
+def _parse_csv_list(raw: str | None) -> list[str] | None:
+    if not raw:
+        return None
+    items = [token.strip() for token in raw.split(",") if token.strip()]
+    return items or None
+
+
+def _parse_float_param(raw: str | None) -> float | None:
+    if raw is None or not raw.strip():
+        return None
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid numeric filter: {raw}") from exc
+
+
+def _parse_dashboard_filter(params: Any) -> DatasetFilter:
+    cars_raw = _parse_csv_list(params.get("cars"))
+    cars_list = [int(t) for t in cars_raw if t.isdigit()] if cars_raw else None
+    age_min = _parse_float_param(params.get("age_min"))
+    age_max = _parse_float_param(params.get("age_max"))
+    age_range = (
+        (age_min if age_min is not None else float("-inf"), age_max if age_max is not None else float("inf"))
+        if (age_min is not None or age_max is not None)
+        else None
+    )
+    return DatasetFilter(
+        regions=_parse_csv_list(params.get("regions")),
+        genders=_parse_csv_list(params.get("genders")),
+        age_range=age_range,
+        commutes=_parse_csv_list(params.get("commutes")),
+        occupations=_parse_csv_list(params.get("occupations")),
+        cars=cars_list or None,
+    )
+
+
+def _compute_cars_breakdown(filtered: pd.DataFrame) -> tuple[pd.DataFrame, list[int] | None]:
+    cars_valid = filtered.dropna(subset=["Cars", "Purchased Bike"]).copy()
+    if cars_valid.empty:
+        cols = pd.Index(["CarsLabel", "Total", "Yes", "No", "Buy Rate (%)"])
+        return pd.DataFrame(columns=cols), None
+    car_ints = cars_valid["Cars"].astype(int)
+    cars_valid["CarsLabel"] = car_ints.astype(str) + " คัน"
+    car_num_order = sorted(car_ints.unique().tolist())
+    car_order = [f"{i} คัน" for i in car_num_order]
+    return compute_buy_rate_by(cars_valid, "CarsLabel", order=car_order), car_num_order
+
+
+def _format_dashboard_kpis(kpis: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "total_rows": kpis["total_rows"],
+        "yes_count": kpis["yes_count"],
+        "no_count": kpis["no_count"],
+        "buy_rate_pct": _safe_round(kpis["buy_rate_pct"], 1) or 0.0,
+        "avg_income": _safe_round(kpis["avg_income"], 0) or 0.0,
+        "buyer_avg_income": _safe_round(kpis["buyer_avg_income"], 0) or 0.0,
+        "non_buyer_avg_income": _safe_round(kpis["non_buyer_avg_income"], 0) or 0.0,
+        "avg_age": _safe_round(kpis["avg_age"], 1) or 0.0,
+        "completeness_pct": _safe_round(kpis["completeness_pct"], 2) or 0.0,
+    }
 
 
 class PredictRequest(BaseModel):
@@ -181,8 +243,7 @@ def get_meta():
         vals = sorted([str(v) for v in df[col].dropna().unique().tolist()])
         if col == "Commute Distance":
             ordered = [v for v in COMMUTE_ORDER if v in vals]
-            extras = [v for v in vals if v not in ordered]
-            vals = ordered + extras
+            vals = ordered + [v for v in vals if v not in ordered]
         options[col] = vals
 
     age_series = df["Age"].dropna()
@@ -217,25 +278,22 @@ def predict(req: PredictRequest):
     qx, qy = project_query_point(model, pca_proj["pca"], input_df)
     id_to_coords = pca_proj["id_to_coords"]
     neighbors_records = _clean_records(res["neighbors_df"])
-    neighbor_pts = []
-    for n in neighbors_records:
-        nid = n.get("ID")
-        nx, ny = id_to_coords.get(int(nid), (qx, qy)) if nid is not None else (qx, qy)
-        neighbor_pts.append(
-            {
-                "rank": n.get("Rank"),
-                "id": nid,
-                "x": nx,
-                "y": ny,
-                "purchased_bike": n.get("Purchased Bike"),
-                "distance": n.get("Distance"),
-                "weight": n.get("Weight"),
-                "income": n.get("Income"),
-                "age": n.get("Age"),
-                "region": n.get("Region"),
-                "commute_distance": n.get("Commute Distance"),
-            }
-        )
+    neighbor_pts = [
+        {
+            "rank": n.get("Rank"),
+            "id": n.get("ID"),
+            "x": id_to_coords.get(int(n["ID"]), (qx, qy))[0] if n.get("ID") is not None else qx,
+            "y": id_to_coords.get(int(n["ID"]), (qx, qy))[1] if n.get("ID") is not None else qy,
+            "purchased_bike": n.get("Purchased Bike"),
+            "distance": n.get("Distance"),
+            "weight": n.get("Weight"),
+            "income": n.get("Income"),
+            "age": n.get("Age"),
+            "region": n.get("Region"),
+            "commute_distance": n.get("Commute Distance"),
+        }
+        for n in neighbors_records
+    ]
 
     return {
         "prediction": res["prediction"],
@@ -263,104 +321,33 @@ def predict(req: PredictRequest):
 
 
 @app.get("/api/dashboard")
-def get_dashboard(
-    regions: str | None = Query(default=None),
-    genders: str | None = Query(default=None),
-    age_min: float | None = Query(default=None),
-    age_max: float | None = Query(default=None),
-    commutes: str | None = Query(default=None),
-    occupations: str | None = Query(default=None),
-    cars: str | None = Query(default=None),
-):
+def get_dashboard(request: Request):
     df, _ = _get_state()
-
-    region_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
-    gender_list = [g.strip() for g in genders.split(",") if g.strip()] if genders else None
-    commute_list = [c.strip() for c in commutes.split(",") if c.strip()] if commutes else None
-    occupation_list = [o.strip() for o in occupations.split(",") if o.strip()] if occupations else None
-    cars_list: list[int] | None = None
-    if cars:
-        parsed_cars = []
-        for token in cars.split(","):
-            t = token.strip()
-            if t.isdigit():
-                parsed_cars.append(int(t))
-        if parsed_cars:
-            cars_list = parsed_cars
-
-    if age_min is not None or age_max is not None:
-        lo = age_min if age_min is not None else float("-inf")
-        hi = age_max if age_max is not None else float("inf")
-        age_tuple = (lo, hi)
-    else:
-        age_tuple = None
-
-    filtered = filter_dataset(
-        df,
-        regions=region_list,
-        genders=gender_list,
-        age_range=age_tuple,
-        commutes=commute_list,
-        occupations=occupation_list,
-        cars=cars_list,
-    )
-    kpis = compute_dataset_kpis(filtered)
-
-    by_commute = compute_buy_rate_by(filtered, "Commute Distance", order=COMMUTE_ORDER)
-    by_region = compute_buy_rate_by(filtered, "Region")
-    by_age_group = compute_age_group_buy_rate(filtered)
-    by_occupation = compute_buy_rate_by(filtered, "Occupation")
-    by_education = compute_buy_rate_by(filtered, "Education")
-    by_marital = compute_buy_rate_by(filtered, "Marital Status")
-    by_home_owner = compute_buy_rate_by(filtered, "Home Owner")
-
-    cars_valid = filtered.dropna(subset=["Cars", "Purchased Bike"]).copy()
-    if not cars_valid.empty:
-        cars_valid["CarsLabel"] = cars_valid["Cars"].astype(int).astype(str) + " คัน"
-        car_order = [f"{i} คัน" for i in sorted(cars_valid["Cars"].astype(int).unique())]
-        by_cars = compute_buy_rate_by(cars_valid, "CarsLabel", order=car_order)
-        car_num_order = sorted(cars_valid["Cars"].astype(int).unique().tolist())
-    else:
-        by_cars = pd.DataFrame(columns=["CarsLabel", "Total", "Yes", "No", "Buy Rate (%)"])
-        car_num_order = None
-
-    heatmap = compute_buy_rate_heatmap(
-        filtered,
-        row_col="Commute Distance",
-        col_col="Cars",
-        row_order=COMMUTE_ORDER,
-        col_order=car_num_order,
-    )
-    insights = compute_dashboard_insights(filtered)
-    missing = compute_missing_summary(filtered)
-
+    filtered = filter_dataset(df, _parse_dashboard_filter(request.query_params))
+    by_cars, car_num_order = _compute_cars_breakdown(filtered)
     yes_inc = filtered.loc[filtered["Purchased Bike"] == "Yes", "Income"].dropna().astype(float).tolist()
     no_inc = filtered.loc[filtered["Purchased Bike"] == "No", "Income"].dropna().astype(float).tolist()
 
     return {
-        "kpis": {
-            "total_rows": kpis["total_rows"],
-            "yes_count": kpis["yes_count"],
-            "no_count": kpis["no_count"],
-            "buy_rate_pct": _safe_round(kpis["buy_rate_pct"], 1) or 0.0,
-            "avg_income": _safe_round(kpis["avg_income"], 0) or 0.0,
-            "buyer_avg_income": _safe_round(kpis["buyer_avg_income"], 0) or 0.0,
-            "non_buyer_avg_income": _safe_round(kpis["non_buyer_avg_income"], 0) or 0.0,
-            "avg_age": _safe_round(kpis["avg_age"], 1) or 0.0,
-            "completeness_pct": _safe_round(kpis["completeness_pct"], 2) or 0.0,
-        },
-        "insights": insights,
-        "heatmap": heatmap,
-        "by_commute": _clean_records(by_commute),
-        "by_region": _clean_records(by_region),
-        "by_age_group": _clean_records(by_age_group),
+        "kpis": _format_dashboard_kpis(compute_dataset_kpis(filtered)),
+        "insights": compute_dashboard_insights(filtered),
+        "heatmap": compute_buy_rate_heatmap(
+            filtered,
+            row_col="Commute Distance",
+            col_col="Cars",
+            row_order=COMMUTE_ORDER,
+            col_order=car_num_order,
+        ),
+        "by_commute": _clean_records(compute_buy_rate_by(filtered, "Commute Distance", order=COMMUTE_ORDER)),
+        "by_region": _clean_records(compute_buy_rate_by(filtered, "Region")),
+        "by_age_group": _clean_records(compute_age_group_buy_rate(filtered)),
         "by_cars": _clean_records(by_cars),
-        "by_occupation": _clean_records(by_occupation),
-        "by_education": _clean_records(by_education),
-        "by_marital": _clean_records(by_marital),
-        "by_home_owner": _clean_records(by_home_owner),
+        "by_occupation": _clean_records(compute_buy_rate_by(filtered, "Occupation")),
+        "by_education": _clean_records(compute_buy_rate_by(filtered, "Education")),
+        "by_marital": _clean_records(compute_buy_rate_by(filtered, "Marital Status")),
+        "by_home_owner": _clean_records(compute_buy_rate_by(filtered, "Home Owner")),
         "income_distribution": {"yes": yes_inc, "no": no_inc},
-        "missing_summary": _clean_records(missing),
+        "missing_summary": _clean_records(compute_missing_summary(filtered)),
     }
 
 
@@ -379,8 +366,8 @@ def get_history():
             timeline.append(
                 {
                     "date": str(row["Date"]),
-                    "yes": int(row.get("Yes", 0)),
-                    "no": int(row.get("No", 0)),
+                    "yes": int(row.get("Yes") or 0),
+                    "no": int(row.get("No") or 0),
                 }
             )
 
@@ -428,7 +415,7 @@ def list_customers(
     if q.strip():
         needle = q.strip().lower()
         mask = view.astype(str).apply(lambda col: col.str.lower().str.contains(needle, regex=False)).any(axis=1)
-        view = view[mask]
+        view = pd.DataFrame(view.loc[mask])
     total = len(view)
     page = view.iloc[offset : offset + limit]
     return {"total": total, "offset": offset, "limit": limit, "items": _clean_records(page)}
@@ -475,7 +462,7 @@ def remove_customer(customer_id: int):
 
 
 @app.post("/api/admin/upload")
-async def upload_dataset(file: UploadFile = File(...)):
+async def upload_dataset(file: Annotated[UploadFile, File()]):
     raw = await file.read()
     try:
         new_df = pd.read_csv(io.BytesIO(raw))
@@ -492,7 +479,7 @@ async def upload_dataset(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="ไฟล์ CSV ไม่มีข้อมูล")
 
     with _FILE_LOCK:
-        save_dataset(new_df[DATASET_COLUMNS], _data_path())
+        save_dataset(pd.DataFrame(new_df[DATASET_COLUMNS]), _data_path())
         reset_cache()
         _get_state()
     return {"status": "uploaded", "total_rows": len(new_df)}
@@ -523,15 +510,14 @@ def evaluate_grid_search():
     res = run_grid_search(model, df, k_range=range(1, 31), cv=10)
     curve_df = res["curve_df"]
     pivoted = curve_df.pivot(index="K", columns="Weights", values="Accuracy (%)").reset_index()
-    curve = []
-    for _, row in pivoted.iterrows():
-        curve.append(
-            {
-                "k": int(row["K"]),
-                "distance_pct": float(row.get("distance", 0.0)),
-                "uniform_pct": float(row.get("uniform", 0.0)),
-            }
-        )
+    curve = [
+        {
+            "k": int(row["K"]),
+            "distance_pct": float(row.get("distance") or 0.0),
+            "uniform_pct": float(row.get("uniform") or 0.0),
+        }
+        for _, row in pivoted.iterrows()
+    ]
     return {
         "best_k": res["best_k"],
         "best_weights": res["best_weights"],

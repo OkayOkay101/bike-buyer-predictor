@@ -93,28 +93,29 @@ def add_customer_row(df: pd.DataFrame, row_dict: dict, path: str) -> pd.DataFram
 
 
 def delete_customer_by_id(df: pd.DataFrame, customer_id, path: str) -> pd.DataFrame:
-    updated = df[df["ID"] != customer_id].reset_index(drop=True)
+    updated = pd.DataFrame(df.loc[df["ID"] != customer_id]).reset_index(drop=True)
     save_dataset(updated, path)
     logger.info("Deleted customer ID=%s", customer_id)
     return updated
 
 
 def load_history(path: str) -> pd.DataFrame:
+    empty_cols = pd.Index(HISTORY_COLUMNS)
     if not os.path.exists(path) or os.path.getsize(path) == 0:
-        return pd.DataFrame(columns=HISTORY_COLUMNS)
+        return pd.DataFrame(columns=empty_cols)
     try:
         hist = pd.read_csv(path)
     except pd.errors.EmptyDataError:
-        return pd.DataFrame(columns=HISTORY_COLUMNS)
+        return pd.DataFrame(columns=empty_cols)
     if hist.empty:
-        return pd.DataFrame(columns=HISTORY_COLUMNS)
+        return pd.DataFrame(columns=empty_cols)
     if "Timestamp" in hist.columns:
         hist = hist.sort_values(by="Timestamp", ascending=False).reset_index(drop=True)
     return hist
 
 
 def append_history(input_df: pd.DataFrame, prediction: str, path: str) -> None:
-    record = input_df[FEATURE_COLUMNS].copy()
+    record = pd.DataFrame(input_df[FEATURE_COLUMNS]).copy()
     record["Predicted_Result"] = prediction
     record["Timestamp"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     write_header = not os.path.exists(path) or os.path.getsize(path) == 0

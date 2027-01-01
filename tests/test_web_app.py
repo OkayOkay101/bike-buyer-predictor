@@ -1,5 +1,4 @@
 import io
-import os
 import shutil
 from pathlib import Path
 
@@ -259,14 +258,29 @@ def test_light_theme_tokens_meet_wcag_aa_contrast(isolated_client):
     assert _wcag_contrast(tokens["--border-control"], tokens["--bg-surface"]) >= 3.0
     assert _wcag_contrast(tokens["--warning"], tokens["--warning-soft"]) >= 4.5
 
-    js_resp = client.get("/static/app.js")
-    assert js_resp.status_code == 200
-    assert 'COLOR_YES = "#047857"' in js_resp.text
+    js_text = _fetch_all_js(client)
+    assert 'COLOR_YES = "#047857"' in js_text
+
+
+def _fetch_all_js(client) -> str:
+    paths = [
+        "/static/app.js",
+        "/static/js/core.js",
+        "/static/js/predict.js",
+        "/static/js/dashboard.js",
+        "/static/js/history_admin.js",
+    ]
+    chunks = []
+    for path in paths:
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Failed to load {path}: {resp.status_code}"
+        chunks.append(resp.text)
+    return "\n".join(chunks)
 
 
 def test_radar_chart_and_ux_accessibility_guards(isolated_client):
     client, _, _ = isolated_client
-    js_text = client.get("/static/app.js").text
+    js_text = _fetch_all_js(client)
     html_text = client.get("/").text
 
     # Radar polar axis must place upright ticks on open diagonal (no 90-deg overlap on spoke or 0 at center)
@@ -290,7 +304,7 @@ def test_radar_chart_and_ux_accessibility_guards(isolated_client):
 
 def test_cv_mean_annotation_placed_above_bars_and_history_csv_clean(isolated_client):
     client, _, _ = isolated_client
-    js_text = client.get("/static/app.js").text
+    js_text = _fetch_all_js(client)
     assert 'text: `— เส้นประ: ค่าเฉลี่ย ${res.mean_accuracy_pct.toFixed(1)}%`' in js_text
     assert 'y: 1.06' in js_text
 
@@ -359,7 +373,7 @@ def test_dashboard_v31_cross_filters_heatmap_demographics_and_insights(isolated_
 def test_v31_ui_controls_and_plotly_lifecycle_guards(isolated_client):
     client, _, _ = isolated_client
     html_text = client.get("/").text
-    js_text = client.get("/static/app.js").text
+    js_text = _fetch_all_js(client)
 
     assert "whatif-toggle" in html_text
     assert "chart-neighbor-weights" in html_text
