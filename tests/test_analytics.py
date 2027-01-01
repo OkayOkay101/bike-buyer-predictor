@@ -201,3 +201,25 @@ def test_analytics_edge_contracts_and_non_buyer_stats():
 
     ins = compute_dashboard_insights(df)
     assert any("รายได้" in h["label"] or "รายได้" in h["detail"] for h in ins["highlights"])
+
+
+def test_analytics_exact_normalization_age_bins_and_yes_count():
+    df = _sample_df()
+    kpis = compute_dataset_kpis(df)
+    assert kpis["yes_count"] == 2
+    assert kpis["no_count"] == 2
+
+    empty_hist = compute_history_kpis(pd.DataFrame())
+    assert empty_hist["avg_income"] == 0.0
+
+    age_df = compute_age_group_buy_rate(df)
+    under_30 = age_df[age_df["Age Group"] == "< 30 ปี"]
+    assert int(under_30["Total"].iloc[0]) == 1
+
+    inp = pd.DataFrame([{"Income": 55000, "Age": 36, "Children": 1, "Cars": 1}])
+    radar = compute_radar_profile(df, inp)
+    inc = df["Income"].dropna()
+    lo, hi = float(inc.min()), float(inc.max())
+    assert radar["customer"][0] == pytest.approx(round((55000.0 - lo) / (hi - lo) * 100.0, 1))
+    yes_inc = float(df.loc[df["Purchased Bike"] == "Yes", "Income"].dropna().mean())
+    assert radar["buyer_avg"][0] == pytest.approx(round((yes_inc - lo) / (hi - lo) * 100.0, 1))

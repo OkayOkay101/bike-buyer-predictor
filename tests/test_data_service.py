@@ -133,3 +133,13 @@ def test_commute_order_presets_and_history_sort_descending(tmp_path):
     loaded = load_history(str(hist_path))
     assert loaded["Timestamp"].iloc[0] == "2026-01-02 09:30:00"
     assert loaded["Timestamp"].iloc[1] == "2026-01-01 08:00:00"
+
+
+def test_delete_customer_persists_to_disk(tmp_path):
+    csv_path = tmp_path / "persist_del.csv"
+    df = _sample_df()
+    save_dataset(df, str(csv_path))
+    delete_customer_by_id(df, 1002, str(csv_path))
+    reloaded = load_dataset(str(csv_path))
+    assert 1002 not in reloaded["ID"].tolist()
+    assert len(reloaded) == 1
