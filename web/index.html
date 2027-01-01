@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bike Buyer Predictor — K-NN Analytics Suite</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Sticky Swiss Editorial Topbar -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-stone-200">
+    <div class="max-w-[1380px] mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-stone-950 text-white flex items-center justify-center">
+          <i data-lucide="bike" class="w-4 h-4"></i>
+        </div>
+        <div class="leading-tight">
+          <div class="text-sm font-bold tracking-tight text-stone-950">Bike Buyer Predictor</div>
+          <div class="text-[11px] text-stone-500 font-mono-num">K-NN Analytics · v3.1</div>
+        </div>
+      </div>
+
+      <!-- Primary Navigation -->
+      <nav aria-label="เมนูหลัก" class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 overflow-x-auto bg-stone-100/80 p-1 rounded-xl border border-stone-200/80">
+        <button class="nav-tab active" data-view="predict" type="button" aria-current="page">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>ทำนายผล</span>
+        </button>
+        <button class="nav-tab" data-view="dashboard" type="button">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>แดชบอร์ดอินโฟกราฟิก</span>
+        </button>
+        <button class="nav-tab" data-view="history" type="button">
+          <i data-lucide="history" class="w-4 h-4"></i>
+          <span>ประวัติการทำนาย</span>
+        </button>
+        <button class="nav-tab" data-view="admin" type="button">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>จัดการระบบ</span>
+        </button>
+      </nav>
+
+      <!-- Live Model Status Pill -->
+      <div class="order-2 sm:order-3 flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-stone-100 border border-stone-200 text-[11px] sm:text-xs text-stone-700 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-700"></span>
+        <span id="status-pill-text" class="font-mono-num">กำลังโหลด...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- ==================== VIEW 1: PREDICT ==================== -->
+    <section id="view-predict" class="view-panel">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">K-Nearest Neighbors · K=18 · Distance Weighted</p>
+          <h1 class="text-2xl font-bold tracking-tight text-stone-950">ทำนายพฤติกรรมการซื้อจักรยาน</h1>
+          <p class="text-sm text-stone-600 mt-0.5">กรอกข้อมูลลูกค้าด้านซ้ายเพื่อคำนวณความน่าจะเป็น พร้อมคำอธิบายคะแนนโหวต 1/d จากเพื่อนบ้านใกล้เคียงที่สุด 18 ราย</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="preset-yes" type="button" class="btn-secondary">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-700"></i>
+            <span>ตัวอย่าง: มีแนวโน้มซื้อ</span>
+          </button>
+          <button id="preset-no" type="button" class="btn-secondary">
+            <i data-lucide="x-circle" class="w-3.5 h-3.5 text-red-600"></i>
+            <span>ตัวอย่าง: ไม่ซื้อ</span>
+          </button>
+          <button id="preset-reset" type="button" class="btn-secondary">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-stone-500"></i>
+            <span>รีเซ็ต</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left: Form Card (5 cols) -->
+        <form id="predict-form" class="lg:col-span-5 ed-card p-5 space-y-5">
+          <div>
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500 mb-3">
+              <i data-lucide="user" class="w-3.5 h-3.5"></i>
+              <span>ข้อมูลส่วนตัวและครอบครัว</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 items-end">
+              <div>
+                <label class="ed-label" for="f-gender">เพศ (Gender)</label>
+                <select id="f-gender" class="ed-select" required></select>
+              </div>
+              <div>
+                <label class="ed-label" for="f-marital">สถานภาพ (Marital Status)</label>
+                <select id="f-marital" class="ed-select" required></select>
+              </div>
+              <div>
+                <label class="ed-label" for="f-age">อายุ (Age / ปี)</label>
+                <input id="f-age" type="number" min="18" max="100" value="35" class="ed-input font-mono-num" required />
+              </div>
+              <div>
+                <label class="ed-label" for="f-children">จำนวนบุตร (Children)</label>
+                <input id="f-children" type="number" min="0" max="10" value="0" class="ed-input font-mono-num" required />
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-stone-200/80" />
+
+          <div>
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500 mb-3">
+              <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
+              <span>การศึกษา อาชีพ และรายได้</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 items-end">
+              <div>
+                <label class="ed-label" for="f-income">รายได้ต่อปี (Income / USD)</label>
+                <input id="f-income" type="number" min="0" max="300000" step="5000" value="60000" class="ed-input font-mono-num" required />
+              </div>
+              <div>
+                <label class="ed-label" for="f-education">การศึกษา (Education)</label>
+                <select id="f-education" class="ed-select" required></select>
+              </div>
+              <div>
+                <label class="ed-label" for="f-occupation">อาชีพ (Occupation)</label>
+                <select id="f-occupation" class="ed-select" required></select>
+              </div>
+              <div>
+                <label class="ed-label" for="f-home">เจ้าของบ้าน (Home Owner)</label>
+                <select id="f-home" class="ed-select" required></select>
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-stone-200/80" />
+
+          <div>
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-500 mb-3">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span>การเดินทางและภูมิภาค</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="ed-label" for="f-cars">รถยนต์ (Cars)</label>
+                <input id="f-cars" type="number" min="0" max="10" value="0" class="ed-input font-mono-num" required />
+              </div>
+              <div>
+                <label class="ed-label" for="f-commute">ระยะทางเดินทาง</label>
+                <select id="f-commute" class="ed-select" required></select>
+              </div>
+              <div>
+                <label class="ed-label" for="f-region">ภูมิภาค (Region)</label>
+                <select id="f-region" class="ed-select" required></select>
+              </div>
+            </div>
+          </div>
+
+          <!-- What-If Simulator Bar -->
+          <div class="whatif-bar">
+            <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <div class="flex items-center gap-2">
+                <i data-lucide="sliders" class="w-4 h-4 text-emerald-700 shrink-0"></i>
+                <div>
+                  <div class="text-xs font-semibold text-stone-900">โหมดทดลอง What-If (ไม่บันทึกประวัติ)</div>
+                  <div class="text-[11px] text-stone-500">ปรับค่าแล้วเห็นผลโหวต K=18 เปลี่ยนทันทีโดยไม่เขียนลง CSV</div>
+                </div>
+              </div>
+              <input id="whatif-toggle" type="checkbox" class="whatif-checkbox" aria-label="เปิดโหมดทดลอง What-If" />
+            </label>
+            <div id="whatif-sliders" class="hidden mt-3 pt-3 border-t border-stone-200/80 space-y-2.5">
+              <div>
+                <div class="flex justify-between text-[11px] text-stone-600 mb-1">
+                  <span>รายได้ต่อปี (Income)</span>
+                  <span id="slider-income-val" class="font-mono-num font-semibold text-stone-900">$60,000</span>
+                </div>
+                <input id="slider-income" type="range" min="10000" max="170000" step="5000" value="60000" class="w-full accent-emerald-700" aria-label="สไลเดอร์รายได้ต่อปี" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <div class="flex justify-between text-[11px] text-stone-600 mb-1">
+                    <span>อายุ (Age)</span>
+                    <span id="slider-age-val" class="font-mono-num font-semibold text-stone-900">35 ปี</span>
+                  </div>
+                  <input id="slider-age" type="range" min="18" max="85" step="1" value="35" class="w-full accent-emerald-700" aria-label="สไลเดอร์อายุ" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] text-stone-600 mb-1">
+                    <span>รถยนต์ (Cars)</span>
+                    <span id="slider-cars-val" class="font-mono-num font-semibold text-stone-900">0 คัน</span>
+                  </div>
+                  <input id="slider-cars" type="range" min="0" max="4" step="1" value="0" class="w-full accent-emerald-700" aria-label="สไลเดอร์จำนวนรถยนต์" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-predict" type="submit" class="btn-primary w-full">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>วิเคราะห์และทำนายผล</span>
+          </button>
+        </form>
+
+        <!-- Right: Explainability & Results (7 cols) -->
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Empty state before first prediction -->
+          <div id="predict-empty" class="ed-card p-10 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center mx-auto mb-3 text-stone-600">
+              <i data-lucide="compass" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-base font-semibold text-stone-900">พร้อมวิเคราะห์ข้อมูลลูกค้า</h2>
+            <p class="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+              ปรับค่าโปรไฟล์ทางด้านซ้าย หรือเลือกโปรไฟล์ตัวอย่างด้านบน แล้วกด <strong>วิเคราะห์และทำนายผล</strong> เพื่อดูความมั่นใจ กราฟเรดาร์ และรายชื่อเพื่อนบ้าน K=18
+            </p>
+          </div>
+
+          <!-- Results Container -->
+          <div id="predict-result" class="hidden space-y-4">
+            <!-- Hero Verdict Card -->
+            <div id="verdict-card" class="ed-card p-5 border-l-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div id="verdict-badge" class="mb-2"></div>
+                  <h2 id="verdict-title" class="text-xl font-bold text-stone-950 tracking-tight"></h2>
+                  <p id="verdict-subtitle" class="text-sm text-stone-600 mt-0.5"></p>
+                </div>
+                <div class="sm:text-right shrink-0">
+                  <div class="text-xs font-medium text-stone-500 uppercase tracking-wider">ความมั่นใจโมเดล</div>
+                  <div id="verdict-confidence" class="text-4xl font-bold font-mono-num tracking-tight text-stone-950">0.0%</div>
+                </div>
+              </div>
+
+              <!-- 1/d Weighted Vote Bar -->
+              <div class="mt-5 pt-4 border-t border-stone-200/80">
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-medium mb-1.5">
+                  <span class="text-emerald-700 font-mono-num">โหวตซื้อ (Yes): <strong id="vote-yes-label">0%</strong></span>
+                  <span class="text-stone-500">น้ำหนักโหวตแบบ 1/d (K=18)</span>
+                  <span class="text-red-600 font-mono-num">โหวตไม่ซื้อ (No): <strong id="vote-no-label">0%</strong></span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-stone-200 overflow-hidden flex">
+                  <div id="vote-yes-bar" class="h-full bg-emerald-700 transition-all duration-300" style="width: 50%"></div>
+                  <div id="vote-no-bar" class="h-full bg-red-500 transition-all duration-300" style="width: 50%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Radar + Raw Comparison -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div class="md:col-span-7 ed-card p-4">
+                <div class="text-sm font-semibold text-stone-900">เปรียบเทียบโปรไฟล์ลูกค้ากับค่าเฉลี่ย</div>
+                <div class="text-xs text-stone-500 mb-2">ปรับสเกล 0–100 เทียบระหว่างลูกค้า กลุ่มซื้อ และกลุ่มไม่ซื้อ</div>
+                <div id="chart-radar" class="w-full h-[310px]"></div>
+              </div>
+              <div class="md:col-span-5 ed-card p-4 flex flex-col justify-between">
+                <div>
+                  <div class="text-sm font-semibold text-stone-900">เทียบค่าจริง 4 ตัวชี้วัดหลัก</div>
+                  <div class="text-xs text-stone-500 mb-3">ค่าที่กรอก vs ค่าเฉลี่ยในชุดข้อมูล</div>
+                  <div id="radar-raw-list" class="space-y-2.5"></div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-stone-200/80 text-[11px] text-stone-500 flex items-center gap-1.5">
+                  <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span id="predict-history-note">บันทึกผลลง prediction_history.csv อัตโนมัติแล้ว</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- K=18 Visual Explainability (1/d Weights + 2D PCA Neighbor Map) -->
+            <div class="ed-card p-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <div>
+                  <div class="text-sm font-semibold text-stone-900">ภาพอธิบายกลไกเพื่อนบ้าน K=18</div>
+                  <div id="knn-visual-subtitle" class="text-xs text-stone-500">ดูสัดส่วนน้ำหนักโหวต 1/d รายคน หรือแผนภาพตำแหน่งใน Feature Space (PCA 2 มิติ)</div>
+                </div>
+                <div class="inline-flex items-center gap-1 p-1 rounded-lg bg-stone-100 border border-stone-200 shrink-0">
+                  <button type="button" class="mini-tab active" data-knn-tab="weights">น้ำหนักโหวต 1/d</button>
+                  <button type="button" class="mini-tab" data-knn-tab="map">แผนภาพ 2D (PCA)</button>
+                </div>
+              </div>
+              <div id="panel-knn-weights">
+                <div id="chart-neighbor-weights" class="w-full h-[270px]"></div>
+              </div>
+              <div id="panel-knn-map" class="hidden">
+                <div id="chart-neighbor-map" class="w-full h-[290px]"></div>
+                <p id="pca-variance-note" class="text-[11px] text-stone-500 mt-1.5"></p>
+              </div>
+            </div>
+
+            <!-- K=18 Nearest Neighbors Table -->
+            <div class="ed-card overflow-hidden">
+              <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between">
+                <div>
+                  <div class="text-sm font-semibold text-stone-900">เพื่อนบ้านที่ใกล้เคียงที่สุด 18 รายการ (K=18 Nearest Neighbors)</div>
+                  <div class="text-xs text-stone-500">เรียงตามระยะทางยูคลิด (Distance d) น้อยสุดไปมากสุด — ยิ่งใกล้ยิ่งมีน้ำหนักโหวต 1/d สูง</div>
+                </div>
+              </div>
+              <div class="max-h-72 overflow-auto">
+                <table class="ed-table ed-table-compact">
+                  <thead>
+                    <tr>
+                      <th>อันดับ</th>
+                      <th>ID</th>
+                      <th>ผลจริง</th>
+                      <th>ระยะทาง (d)</th>
+                      <th>น้ำหนัก (1/d)</th>
+                      <th>รายได้</th>
+                      <th>อายุ</th>
+                      <th>การเดินทาง</th>
+                      <th>รถยนต์</th>
+                      <th>ภูมิภาค</th>
+                    </tr>
+                  </thead>
+                  <tbody id="neighbors-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="view-panel hidden space-y-5">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">Interactive Infographic Analytics</p>
+          <h1 class="text-2xl font-bold tracking-tight text-stone-950">แดชบอร์ดอินโฟกราฟิกพฤติกรรมผู้ซื้อจักรยาน</h1>
+          <p class="text-sm text-stone-600 mt-0.5">สำรวจความสัมพันธ์ของปัจจัยหลักทั้ง 6 มิติแบบโต้ตอบ กรองตามภูมิภาค เพศ และช่วงอายุได้ทันที</p>
+        </div>
+      </div>
+
+      <!-- Sticky Filter Bar -->
+      <div class="ed-card p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-semibold text-stone-500 mr-1">ภูมิภาค:</span>
+              <div id="filter-regions" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+            <div class="h-4 w-px bg-stone-200 hidden sm:block"></div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-semibold text-stone-500 mr-1">เพศ:</span>
+              <div id="filter-genders" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+            <div class="h-4 w-px bg-stone-200 hidden sm:block"></div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-semibold text-stone-500">อายุ:</span>
+              <input id="filter-age-min" type="number" class="ed-input !h-8 !w-16 text-xs font-mono-num" aria-label="อายุต่ำสุด" />
+              <span class="text-xs text-stone-400">–</span>
+              <input id="filter-age-max" type="number" class="ed-input !h-8 !w-16 text-xs font-mono-num" aria-label="อายุสูงสุด" />
+              <span class="text-xs text-stone-500">ปี</span>
+            </div>
+          </div>
+          <button id="btn-filter-reset" type="button" class="btn-secondary !h-8">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>ล้างตัวกรอง</span>
+          </button>
+        </div>
+        <div id="active-cross-filters" class="hidden pt-2 border-t border-stone-200/80 flex flex-wrap items-center gap-2 text-xs"></div>
+      </div>
+
+      <!-- Dynamic Insight Callout Strip -->
+      <div id="dashboard-insights" class="insight-strip"></div>
+
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="ed-card p-4">
+          <div class="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>จำนวนข้อมูลที่กรองได้</span>
+            <i data-lucide="database" class="w-4 h-4 text-stone-400"></i>
+          </div>
+          <div id="kpi-total" class="text-2xl font-bold font-mono-num text-stone-950 mt-2">–</div>
+          <div id="kpi-completeness" class="text-xs text-stone-500 mt-1">ความสมบูรณ์ข้อมูล –</div>
+        </div>
+
+        <div class="ed-card p-4 border-l-2 border-l-emerald-700">
+          <div class="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>อัตราการซื้อจักรยาน</span>
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-700"></i>
+          </div>
+          <div id="kpi-buy-rate" class="text-2xl font-bold font-mono-num text-emerald-700 mt-2">–</div>
+          <div id="kpi-yes-no" class="text-xs text-stone-500 mt-1 font-mono-num">ซื้อ – / ไม่ซื้อ –</div>
+        </div>
+
+        <div class="ed-card p-4">
+          <div class="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>รายได้เฉลี่ยต่อปี</span>
+            <i data-lucide="wallet" class="w-4 h-4 text-stone-400"></i>
+          </div>
+          <div id="kpi-income" class="text-2xl font-bold font-mono-num text-stone-950 mt-2">–</div>
+          <div id="kpi-income-split" class="text-xs text-stone-500 mt-1 font-mono-num">กลุ่มซื้อ – vs ไม่ซื้อ –</div>
+        </div>
+
+        <div class="ed-card p-4">
+          <div class="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>อายุเฉลี่ยกลุ่มตัวอย่าง</span>
+            <i data-lucide="users" class="w-4 h-4 text-stone-400"></i>
+          </div>
+          <div id="kpi-age" class="text-2xl font-bold font-mono-num text-stone-950 mt-2">–</div>
+          <div class="text-xs text-stone-500 mt-1">คำนวณจากข้อมูลที่ไม่เป็นค่าว่าง</div>
+        </div>
+      </div>
+
+      <!-- Bento Grid Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">อัตราการซื้อตามระยะทางเดินทางไปทำงาน</div>
+          <div class="text-xs text-stone-500 mb-3">คลิกแท่งกราฟเพื่อกรองข้อมูลตามระยะทางแบบ Cross-Filter</div>
+          <div id="chart-commute" class="w-full h-[290px]"></div>
+        </div>
+
+        <div class="lg:col-span-5 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">อัตราการซื้อแยกตามภูมิภาค</div>
+          <div class="text-xs text-stone-500 mb-3">เปรียบเทียบสัดส่วนผู้ซื้อในแต่ละภูมิภาค (คลิกแท่งเพื่อกรองได้)</div>
+          <div id="chart-region" class="w-full h-[290px]"></div>
+        </div>
+
+        <!-- New v3.1: 2D Buy-Rate Heatmap + Demographics Switcher -->
+        <div class="lg:col-span-7 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">เมทริกซ์อัตราการซื้อ 2 มิติ (ระยะทางเดินทาง × จำนวนรถยนต์)</div>
+          <div class="text-xs text-stone-500 mb-3">แสดง % อัตราซื้อพร้อมจำนวน (ซื้อ/ทั้งหมด) ในแต่ละคู่ปัจจัย เพื่อระบุกลุ่มศักยภาพสูงสุด</div>
+          <div id="chart-heatmap" class="w-full h-[300px]"></div>
+        </div>
+
+        <div class="lg:col-span-5 ed-card p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <div class="text-sm font-semibold text-stone-900">อัตราการซื้อตามปัจจัยประชากรศาสตร์</div>
+              <div class="text-xs text-stone-500">สลับดูการศึกษา สถานภาพ และความเป็นเจ้าของบ้าน</div>
+            </div>
+            <div class="inline-flex items-center gap-1 p-1 rounded-lg bg-stone-100 border border-stone-200">
+              <button type="button" class="mini-tab active" data-demo-dim="education">การศึกษา</button>
+              <button type="button" class="mini-tab" data-demo-dim="marital">สถานภาพ</button>
+              <button type="button" class="mini-tab" data-demo-dim="home_owner">บ้าน</button>
+            </div>
+          </div>
+          <div id="chart-demo-switch" class="w-full h-[270px]"></div>
+        </div>
+
+        <div class="lg:col-span-6 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">การกระจายรายได้: กลุ่มซื้อ vs กลุ่มไม่ซื้อ</div>
+          <div class="text-xs text-stone-500 mb-3">เปรียบเทียบช่วงรายได้ต่อปี (USD) ของทั้งสองกลุ่มตามตัวกรองปัจจุบัน</div>
+          <div id="chart-income" class="w-full h-[290px]"></div>
+        </div>
+
+        <div class="lg:col-span-6 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">อัตราการซื้อตามช่วงอายุ</div>
+          <div class="text-xs text-stone-500 mb-3">แบ่งกลุ่มอายุ 5 ช่วงจากข้อมูลปัจจุบัน</div>
+          <div id="chart-age" class="w-full h-[290px]"></div>
+        </div>
+
+        <div class="lg:col-span-6 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">อัตราการซื้อตามจำนวนรถยนต์ที่ครอบครอง</div>
+          <div class="text-xs text-stone-500 mb-3">คลิกแท่งจำนวนรถยนต์เพื่อกรองข้ามมิติ</div>
+          <div id="chart-cars" class="w-full h-[280px]"></div>
+        </div>
+
+        <div class="lg:col-span-6 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">อัตราการซื้อตามกลุ่มอาชีพ</div>
+          <div class="text-xs text-stone-500 mb-3">เรียงจากอัตราการซื้อสูงสุดไปต่ำสุด (คลิกแท่งอาชีพเพื่อกรองได้)</div>
+          <div id="chart-occupation" class="w-full h-[280px]"></div>
+        </div>
+
+        <div class="lg:col-span-12 ed-card p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div>
+              <div class="text-sm font-semibold text-stone-900">คุณภาพข้อมูลและค่าว่าง (Missing Values Audit)</div>
+              <div class="text-xs text-stone-500">ค่าว่างทั้งหมดถูกจัดการอัตโนมัติใน Pipeline ด้วย SimpleImputer (Median / Most Frequent) ก่อนส่งเข้าโมเดล KNN</div>
+            </div>
+            <span id="missing-badge" class="text-xs font-mono-num px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 border border-stone-200"></span>
+          </div>
+          <div id="chart-missing" class="w-full h-[210px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: HISTORY ==================== -->
+    <section id="view-history" class="view-panel hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">Prediction Audit Log</p>
+          <h1 class="text-2xl font-bold tracking-tight text-stone-950">ประวัติการทำนายทั้งหมด</h1>
+          <p class="text-sm text-stone-600 mt-0.5">รายการทำนายที่ถูกบันทึกไว้ใน prediction_history.csv พร้อมส่งออกเป็นไฟล์ CSV</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="/api/history/export" class="btn-secondary">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>ส่งออก CSV</span>
+          </a>
+          <button id="btn-clear-history" type="button" class="btn-danger-ghost">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>ล้างประวัติ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="ed-card p-4">
+          <div class="text-xs font-medium text-stone-500">จำนวนครั้งที่ทำนายทั้งหมด</div>
+          <div id="hkpi-total" class="text-2xl font-bold font-mono-num text-stone-950 mt-1.5">0</div>
+        </div>
+        <div class="ed-card p-4 border-l-2 border-l-emerald-700">
+          <div class="text-xs font-medium text-stone-500">สัดส่วนทำนายว่าซื้อ (Yes)</div>
+          <div id="hkpi-yes" class="text-2xl font-bold font-mono-num text-emerald-700 mt-1.5">0%</div>
+          <div id="hkpi-split" class="text-xs text-stone-500 mt-0.5 font-mono-num">Yes 0 / No 0</div>
+        </div>
+        <div class="ed-card p-4">
+          <div class="text-xs font-medium text-stone-500">รายได้เฉลี่ยของลูกค้าที่ทำนาย</div>
+          <div id="hkpi-income" class="text-2xl font-bold font-mono-num text-stone-950 mt-1.5">$0</div>
+        </div>
+      </div>
+
+      <!-- 2 History Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">สัดส่วนผลลัพธ์การทำนาย</div>
+          <div class="text-xs text-stone-500 mb-2">เปรียบเทียบจำนวนครั้งที่ทำนายว่าซื้อ vs ไม่ซื้อ</div>
+          <div id="chart-history-donut" class="w-full h-[250px]"></div>
+        </div>
+        <div class="lg:col-span-7 ed-card p-5">
+          <div class="text-sm font-semibold text-stone-900">ปริมาณการทำนายแยกตามวันที่</div>
+          <div class="text-xs text-stone-500 mb-2">จำนวนรายการที่บันทึกในแต่ละวัน</div>
+          <div id="chart-history-timeline" class="w-full h-[250px]"></div>
+        </div>
+      </div>
+
+      <!-- History Table -->
+      <div class="ed-card overflow-hidden">
+        <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between">
+          <div class="text-sm font-semibold text-stone-900">รายการประวัติล่าสุด</div>
+          <span id="history-count-label" class="text-xs font-mono-num text-stone-500">0 รายการ</span>
+        </div>
+        <div class="max-h-96 overflow-auto">
+          <table class="ed-table">
+            <thead>
+              <tr>
+                <th>เวลาที่ทำนาย</th>
+                <th>ผลทำนาย</th>
+                <th>เพศ</th>
+                <th>อายุ</th>
+                <th>รายได้</th>
+                <th>อาชีพ</th>
+                <th>ระยะทาง</th>
+                <th>รถยนต์</th>
+                <th>ภูมิภาค</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: ADMIN ==================== -->
+    <section id="view-admin" class="view-panel hidden space-y-5">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">Dataset & Model Governance</p>
+        <h1 class="text-2xl font-bold tracking-tight text-stone-950">จัดการชุดข้อมูลและประเมินโมเดล</h1>
+        <p class="text-sm text-stone-600 mt-0.5">เพิ่ม/ลบข้อมูลลูกค้า อัปโหลด CSV ใหม่ และทดสอบความแม่นยำด้วย Stratified CV & GridSearchCV</p>
+      </div>
+
+      <!-- Segmented Sub-tabs -->
+      <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200">
+        <button class="sub-tab active" data-admin-tab="add" type="button">
+          <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+          <span>เพิ่มลูกค้าใหม่</span>
+        </button>
+        <button class="sub-tab" data-admin-tab="manage" type="button">
+          <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+          <span>ค้นหาและลบข้อมูล</span>
+        </button>
+        <button class="sub-tab" data-admin-tab="upload" type="button">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+          <span>อัปโหลด CSV ใหม่</span>
+        </button>
+        <button class="sub-tab" data-admin-tab="eval" type="button">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+          <span>ประเมินโมเดล (CV & GridSearch)</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Add Customer -->
+      <div id="admin-tab-add" class="ed-card p-6 max-w-4xl">
+        <h2 class="text-base font-semibold text-stone-900 mb-1">เพิ่มข้อมูลลูกค้าเข้าชุดฝึกสอน (bike_buyers.csv)</h2>
+        <p class="text-xs text-stone-500 mb-5">เมื่อบันทึกสำเร็จ ระบบจะฝึกสอนโมเดล KNN (K=18) ใหม่โดยอัตโนมัติ</p>
+        <form id="admin-add-form" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="ed-label" for="a-id">รหัสลูกค้า (ID)</label>
+            <input id="a-id" type="number" min="1" class="ed-input font-mono-num" required />
+          </div>
+          <div>
+            <label class="ed-label" for="a-purchased">ผลจริง (Purchased Bike)</label>
+            <select id="a-purchased" class="ed-select" required>
+              <option value="Yes">Yes (ซื้อจักรยาน)</option>
+              <option value="No">No (ไม่ซื้อจักรยาน)</option>
+            </select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-gender">เพศ (Gender)</label>
+            <select id="a-gender" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-marital">สถานภาพ (Marital Status)</label>
+            <select id="a-marital" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-income">รายได้ต่อปี (Income)</label>
+            <input id="a-income" type="number" min="0" step="1000" value="50000" class="ed-input font-mono-num" required />
+          </div>
+          <div>
+            <label class="ed-label" for="a-age">อายุ (Age)</label>
+            <input id="a-age" type="number" min="18" max="100" value="35" class="ed-input font-mono-num" required />
+          </div>
+          <div>
+            <label class="ed-label" for="a-children">จำนวนบุตร (Children)</label>
+            <input id="a-children" type="number" min="0" max="10" value="1" class="ed-input font-mono-num" required />
+          </div>
+          <div>
+            <label class="ed-label" for="a-cars">จำนวนรถยนต์ (Cars)</label>
+            <input id="a-cars" type="number" min="0" max="10" value="1" class="ed-input font-mono-num" required />
+          </div>
+          <div>
+            <label class="ed-label" for="a-home">เจ้าของบ้าน (Home Owner)</label>
+            <select id="a-home" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-education">การศึกษา (Education)</label>
+            <select id="a-education" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-occupation">อาชีพ (Occupation)</label>
+            <select id="a-occupation" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-commute">ระยะทางเดินทาง</label>
+            <select id="a-commute" class="ed-select" required></select>
+          </div>
+          <div>
+            <label class="ed-label" for="a-region">ภูมิภาค (Region)</label>
+            <select id="a-region" class="ed-select" required></select>
+          </div>
+          <div class="sm:col-span-3 pt-2">
+            <button type="submit" class="btn-primary">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>บันทึกข้อมูลและเทรนโมเดลใหม่</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab 2: Manage Customers -->
+      <div id="admin-tab-manage" class="hidden ed-card overflow-hidden">
+        <div class="p-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-sm">
+            <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="admin-search" type="text" placeholder="ค้นหาด้วย ID, อาชีพ, ภูมิภาค..." class="ed-input !pl-9" />
+          </div>
+          <div class="flex items-center gap-2 text-xs text-stone-600 font-mono-num">
+            <span id="admin-page-info">0 รายการ</span>
+            <button id="admin-prev" type="button" class="btn-secondary !h-8 !px-2.5">ก่อนหน้า</button>
+            <button id="admin-next" type="button" class="btn-secondary !h-8 !px-2.5">ถัดไป</button>
+          </div>
+        </div>
+        <div class="max-h-[460px] overflow-auto">
+          <table class="ed-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>ผลจริง</th>
+                <th>เพศ</th>
+                <th>อายุ</th>
+                <th>รายได้</th>
+                <th>อาชีพ</th>
+                <th>ระยะทาง</th>
+                <th>ภูมิภาค</th>
+                <th class="text-right">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="admin-customers-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Upload CSV -->
+      <div id="admin-tab-upload" class="hidden ed-card p-6 max-w-2xl">
+        <h2 class="text-base font-semibold text-stone-900 mb-1">อัปโหลดชุดข้อมูล CSV ใหม่</h2>
+        <p class="text-xs text-stone-500 mb-4">ต้องมีคอลัมน์ครบ 13 คอลัมน์มาตรฐาน (ID, Marital Status, Gender, Income, Children, Education, Occupation, Home Owner, Cars, Commute Distance, Region, Age, Purchased Bike)</p>
+        <form id="admin-upload-form" class="space-y-4">
+          <label for="upload-file" class="flex flex-col items-center justify-center border-2 border-dashed border-stone-300 rounded-xl p-8 cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/30 transition">
+            <i data-lucide="file-spreadsheet" class="w-8 h-8 text-stone-400 mb-2"></i>
+            <span id="upload-filename" class="text-sm font-medium text-stone-700">คลิกเพื่อเลือกไฟล์ .csv</span>
+            <span class="text-xs text-stone-400 mt-1">ระบบจะตรวจสอบ Schema อัตโนมัติก่อนแทนที่ข้อมูล</span>
+            <input id="upload-file" type="file" accept=".csv" class="hidden" required />
+          </label>
+          <button type="submit" class="btn-primary">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>อัปโหลดและฝึกสอนโมเดลใหม่</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Tab 4: Model Evaluation -->
+      <div id="admin-tab-eval" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Stratified CV Card -->
+          <div class="ed-card p-5 space-y-4 min-w-0 overflow-hidden">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-stone-900">10-Fold Stratified Cross-Validation</h2>
+                <p class="text-xs text-stone-500 mt-0.5">ประเมินความเสถียรของโมเดล KNN (K=18, distance) บนข้อมูล 10 ชุดย่อย</p>
+              </div>
+              <button id="btn-run-cv" type="button" class="btn-primary !h-9 !px-3.5 text-xs shrink-0">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span>รัน 10-Fold CV</span>
+              </button>
+            </div>
+            <div id="cv-metrics" class="hidden grid grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">ความแม่นยำเฉลี่ย</div>
+                <div id="cv-mean" class="text-lg font-bold font-mono-num text-emerald-700">–</div>
+              </div>
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">ส่วนเบี่ยงเบน (±SD)</div>
+                <div id="cv-std" class="text-lg font-bold font-mono-num text-stone-900">–</div>
+              </div>
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">ต่ำสุด – สูงสุด</div>
+                <div id="cv-range" class="text-sm font-semibold font-mono-num text-stone-800 mt-1">–</div>
+              </div>
+            </div>
+            <div id="chart-cv" class="w-full h-[260px]"></div>
+          </div>
+
+          <!-- GridSearchCV Card -->
+          <div class="ed-card p-5 space-y-4 min-w-0 overflow-hidden">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-stone-900">10-Fold GridSearchCV (K = 1..30)</h2>
+                <p class="text-xs text-stone-500 mt-0.5">เปรียบเทียบความแม่นยำระหว่างน้ำหนัก distance และ uniform ทุกค่า K</p>
+              </div>
+              <button id="btn-run-gs" type="button" class="btn-primary !h-9 !px-3.5 text-xs shrink-0">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>รัน GridSearch</span>
+              </button>
+            </div>
+            <div id="gs-metrics" class="hidden grid grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">ค่า K ที่ดีที่สุด</div>
+                <div id="gs-best-k" class="text-lg font-bold font-mono-num text-emerald-700">–</div>
+              </div>
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">น้ำหนักที่ดีที่สุด</div>
+                <div id="gs-best-w" class="text-lg font-bold font-mono-num text-stone-900">–</div>
+              </div>
+              <div class="p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <div class="text-[11px] text-stone-500">ความแม่นยำสูงสุด</div>
+                <div id="gs-best-score" class="text-lg font-bold font-mono-num text-stone-900">–</div>
+              </div>
+            </div>
+            <div id="chart-gs" class="w-full h-[260px]"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Swiss Confirmation Modal -->
+  <div id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="hidden fixed inset-0 z-50 bg-stone-950/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="ed-card max-w-sm w-full p-5 shadow-xl">
+      <h3 id="modal-title" class="text-base font-semibold text-stone-950">ยืนยันการดำเนินการ</h3>
+      <p id="modal-body" class="text-sm text-stone-600 mt-1.5"></p>
+      <div class="flex items-center justify-end gap-2 mt-5">
+        <button id="modal-cancel" type="button" class="btn-secondary">ยกเลิก</button>
+        <button id="modal-confirm" type="button" class="btn-primary !bg-red-600 !border-red-600 hover:!bg-red-700 !h-9">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
