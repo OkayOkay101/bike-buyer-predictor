@@ -246,3 +246,22 @@ def test_analytics_missing_cols_boundaries_and_clean_indices():
     yes_only = df[df["Purchased Bike"] == "Yes"].copy()
     ins_yes = compute_dashboard_insights(yes_only)
     assert not any(h["label"] == "ส่วนต่างรายได้เฉลี่ย" for h in ins_yes["highlights"])
+
+
+def test_analytics_empty_kpi_missing_pct_heatmap_half_and_insight_signs():
+    df = _sample_df()
+    assert filter_dataset(df.iloc[0:0]).empty
+    assert compute_dataset_kpis(df.iloc[0:0])["avg_age"] == 0.0
+
+    miss = compute_missing_summary(df)
+    assert float(miss["Missing (%)"].iloc[0]) == pytest.approx(25.0)
+
+    # 2 rows in same cell (0-1 Miles, 0 Cars): 1 Yes, 1 No -> 50.0% (kills integer floor division)
+    df_half = pd.concat([df, df.iloc[[0]].assign(**{"Purchased Bike": "No"})], ignore_index=True)
+    hm_half = compute_buy_rate_heatmap(df_half, "Commute Distance", "Cars", row_order=["0-1 Miles"], col_order=[0])
+    assert hm_half["z"][0][0] == pytest.approx(50.0)
+
+    ins = compute_dashboard_insights(df)
+    inc_hi = [h for h in ins["highlights"] if h["label"] == "ส่วนต่างรายได้เฉลี่ย"]
+    assert len(inc_hi) == 1 and inc_hi[0]["value"].startswith("+")
+    assert any(h["label"] == "จำนวนรถที่ซื้อสูงสุด" for h in ins["highlights"])

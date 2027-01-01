@@ -163,3 +163,10 @@ def test_crud_indices_and_history_csv_no_unnamed_index(tmp_path):
     append_history(pd.DataFrame([DEMO_PRESETS["likely_yes"]]), "Yes", str(hist_path))
     loaded = load_history(str(hist_path))
     assert "Unnamed: 0" not in loaded.columns
+
+
+def test_feature_and_history_column_ordering():
+    from core.data_service import HISTORY_COLUMNS
+
+    assert NUMERIC_FEATURES == ["Income", "Children", "Cars", "Age"]
+    assert HISTORY_COLUMNS[-2:] == ["Predicted_Result", "Timestamp"]
