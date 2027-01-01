@@ -169,3 +169,35 @@ def test_compute_dashboard_insights_real_and_empty():
     assert empty_ins["total_rows"] == 0
     assert empty_ins["low_sample_warning"] is False
     assert empty_ins["highlights"] == []
+
+
+def test_analytics_edge_contracts_and_non_buyer_stats():
+    df = _sample_df()
+    kpis = compute_dataset_kpis(df)
+    expected_comp = (df.size - int(df.isna().sum().sum())) / df.size * 100.0
+    assert kpis["completeness_pct"] == pytest.approx(expected_comp)
+    assert 90.0 < kpis["completeness_pct"] < 100.0
+
+    df_na = df.copy()
+    df_na.loc[0, "Region"] = None
+
+    by_reg = compute_buy_rate_by(df_na, "Region")
+    assert int(by_reg["Total"].sum()) == len(df_na) - 1
+
+    empty_age = compute_age_group_buy_rate(df.iloc[0:0])
+    assert list(empty_age.columns) == ["Age Group", "Total", "Yes", "No", "Buy Rate (%)"]
+
+    empty_hist = compute_history_kpis(pd.DataFrame())
+    assert empty_hist["yes_pct"] == 0.0
+    assert empty_hist["no_pct"] == 0.0
+
+    inp = pd.DataFrame([{"Income": 55000, "Age": 36, "Children": 1, "Cars": 1}])
+    radar = compute_radar_profile(df, inp)
+    assert max(radar["non_buyer_avg"]) > 0.0
+    assert float(radar["raw_table"].iloc[0]["Non-Buyer Avg"]) > 0.0
+
+    missing_hm = compute_buy_rate_heatmap(df, row_col="NoSuchCol", col_col="Cars")
+    assert missing_hm["z"] == []
+
+    ins = compute_dashboard_insights(df)
+    assert any("รายได้" in h["label"] or "รายได้" in h["detail"] for h in ins["highlights"])

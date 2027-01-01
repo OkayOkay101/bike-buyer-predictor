@@ -113,3 +113,23 @@ def test_file_signature_changes_on_write(tmp_path):
     p.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
     sig2 = file_signature(str(p))
     assert sig1 != sig2
+
+
+def test_commute_order_presets_and_history_sort_descending(tmp_path):
+    from core.data_service import COMMUTE_ORDER
+
+    assert COMMUTE_ORDER == ["0-1 Miles", "1-2 Miles", "2-5 Miles", "5-10 Miles", "10+ Miles"]
+    assert DEMO_PRESETS["likely_yes"]["Income"] > 0
+    assert DEMO_PRESETS["likely_no"]["Income"] > 0
+
+    hist_path = tmp_path / "hist_sort.csv"
+    df_h = pd.DataFrame(
+        [
+            {**DEMO_PRESETS["likely_yes"], "Predicted_Result": "Yes", "Timestamp": "2026-01-01 08:00:00"},
+            {**DEMO_PRESETS["likely_no"], "Predicted_Result": "No", "Timestamp": "2026-01-02 09:30:00"},
+        ]
+    )
+    df_h.to_csv(hist_path, index=False)
+    loaded = load_history(str(hist_path))
+    assert loaded["Timestamp"].iloc[0] == "2026-01-02 09:30:00"
+    assert loaded["Timestamp"].iloc[1] == "2026-01-01 08:00:00"

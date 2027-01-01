@@ -386,3 +386,46 @@ def test_v31_ui_controls_and_plotly_lifecycle_guards(isolated_client):
     assert "Plotly.react" in js_text
     assert "Plotly.purge" in js_text
     assert "plotly_click" in js_text
+
+
+def test_api_error_status_next_id_timeline_and_upload_contract(isolated_client):
+    client, data_copy, _ = isolated_client
+
+    # Invalid numeric filter must return HTTP 422
+    bad = client.get("/api/dashboard?age_min=not_a_number")
+    assert bad.status_code == 422
+
+    # next_id must exceed max existing ID
+    df = pd.read_csv(data_copy)
+    meta = client.get("/api/meta").json()
+    assert meta["next_id"] == int(df["ID"].max()) + 1
+
+    # Save 1 prediction and verify history timeline date slice (YYYY-MM-DD)
+    sample = {
+        "marital_status": "Single",
+        "gender": "Male",
+        "income": 60000,
+        "children": 0,
+        "education": "Bachelors",
+        "occupation": "Professional",
+        "home_owner": "Yes",
+        "cars": 0,
+        "commute_distance": "0-1 Miles",
+        "region": "Pacific",
+        "age": 35,
+        "save_history": True,
+    }
+    pred = client.post("/api/predict", json=sample)
+    assert pred.status_code == 200
+    hist = client.get("/api/history").json()
+    assert len(hist["timeline"]) >= 1
+    assert len(hist["timeline"][0]["date"]) == 10
+
+    # Upload CSV must return total_rows
+    csv_bytes = data_copy.read_bytes()
+    up = client.post(
+        "/api/admin/upload",
+        files={"file": ("bike_buyers.csv", csv_bytes, "text/csv")},
+    )
+    assert up.status_code == 200
+    assert up.json()["total_rows"] == len(df)
