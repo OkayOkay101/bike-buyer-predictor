@@ -143,3 +143,23 @@ def test_delete_customer_persists_to_disk(tmp_path):
     reloaded = load_dataset(str(csv_path))
     assert 1002 not in reloaded["ID"].tolist()
     assert len(reloaded) == 1
+
+
+def test_crud_indices_and_history_csv_no_unnamed_index(tmp_path):
+    csv_path = tmp_path / "idx_check.csv"
+    df = _sample_df()
+    save_dataset(df, str(csv_path))
+
+    new_row = {**DEMO_PRESETS["likely_yes"], "ID": 9999, "Purchased Bike": "Yes"}
+    added = add_customer_row(df, new_row, str(csv_path))
+    assert list(added.index) == list(range(len(added)))
+    assert "index" not in added.columns
+
+    removed = delete_customer_by_id(added, 1002, str(csv_path))
+    assert list(removed.index) == list(range(len(removed)))
+    assert "index" not in removed.columns
+
+    hist_path = tmp_path / "idx_hist.csv"
+    append_history(pd.DataFrame([DEMO_PRESETS["likely_yes"]]), "Yes", str(hist_path))
+    loaded = load_history(str(hist_path))
+    assert "Unnamed: 0" not in loaded.columns

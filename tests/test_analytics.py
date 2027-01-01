@@ -223,3 +223,26 @@ def test_analytics_exact_normalization_age_bins_and_yes_count():
     assert radar["customer"][0] == pytest.approx(round((55000.0 - lo) / (hi - lo) * 100.0, 1))
     yes_inc = float(df.loc[df["Purchased Bike"] == "Yes", "Income"].dropna().mean())
     assert radar["buyer_avg"][0] == pytest.approx(round((yes_inc - lo) / (hi - lo) * 100.0, 1))
+
+
+def test_analytics_missing_cols_boundaries_and_clean_indices():
+    df = _sample_df()
+    assert compute_buy_rate_by(df, "NoSuchCol").empty
+    assert compute_age_group_buy_rate(df.drop(columns=["Age"])).empty
+
+    by_reg = compute_buy_rate_by(df, "Region")
+    assert "index" not in by_reg.columns
+    assert int(by_reg["No"].sum()) == 2
+
+    df_b = df.copy()
+    df_b.loc[0, "Age"] = 29
+    age_b = compute_age_group_buy_rate(df_b)
+    assert "index" not in age_b.columns
+    assert int(age_b.loc[age_b["Age Group"] == "< 30 ปี", "Total"].iloc[0]) >= 1
+
+    miss = compute_missing_summary(df)
+    assert "index" not in miss.columns
+
+    yes_only = df[df["Purchased Bike"] == "Yes"].copy()
+    ins_yes = compute_dashboard_insights(yes_only)
+    assert not any(h["label"] == "ส่วนต่างรายได้เฉลี่ย" for h in ins_yes["highlights"])
